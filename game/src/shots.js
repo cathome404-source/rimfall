@@ -95,8 +95,11 @@ export function stageShot(name, { world, game, scene, crumble, hud, camera }) {
     hud.hideOver();
     hud.showTitle(true);
     const cx = middle(world);
-    camera.position.set(cx + 46, 41, cx + 46);
-    camera.lookAt(cx, 14, cx);
+    // The title panel docks left, so the island is framed to its right: look a little left of the
+    // middle from closer in, and the whole island (with its spires) sits clear of the panel.
+    const offset = 20 / Math.SQRT2;
+    camera.position.set(cx + 40, 38, cx + 40);
+    camera.lookAt(cx - offset, 15, cx + offset);
     return 'fixed';
   }
 
@@ -128,12 +131,13 @@ export function stageShot(name, { world, game, scene, crumble, hud, camera }) {
   if (name === 'crumble') {
     hud.setHudVisible(true);
     const spawn = world.spawnPoint();
-    const edge = world
+    const near = world
       .rimBlocks()
       .sort(
         (a, b) =>
           Math.hypot(a.x - spawn.x, a.z - spawn.z) - Math.hypot(b.x - spawn.x, b.z - spawn.z),
-      )[0];
+      );
+    const edge = near[0];
     if (edge) {
       const cx = middle(world);
       let dx = edge.x + 0.5 - cx;
@@ -141,23 +145,41 @@ export function stageShot(name, { world, game, scene, crumble, hud, camera }) {
       const length = Math.hypot(dx, dz) || 1;
       dx /= length;
       dz /= length;
-      const px = edge.x + 0.5 - dx * 4.6;
-      const pz = edge.z + 0.5 - dz * 4.6;
+      const ex = edge.x + 0.5;
+      const ez = edge.z + 0.5;
+      // The player stands just inside the rim (the HUD is theirs); the shot looks at their edge from
+      // a step outside it, so the cracked top faces, the bite and the drop are all in frame.
+      const px = ex - dx * 3.2;
+      const pz = ez - dz * 3.2;
       const top = world.topAt(Math.floor(px), Math.floor(pz));
       game.player.state.x = px;
       game.player.state.z = pz;
       game.player.state.y = Math.max(edge.y, top) + 1.02;
-      game.player.state.yaw = Math.atan2(-(edge.x + 0.5 - px), -(edge.z + 0.5 - pz));
-      game.player.state.pitch = -0.34;
-      distress(world, crumble, scene, { x: edge.x, z: edge.z }, 18);
-      // A few blocks already gone: the bite the cracks are widening.
-      for (const block of world.rimBlocks().slice(0, 6)) world.set(block.x, block.y, block.z, AIR);
-      for (let i = 0; i < 4; i++) {
-        scene.spawnDebris(edge.x + (i % 2 === 0 ? 1 : -1), edge.y - 2 - i, edge.z, BLOCKS[LOAM].chip, 0.85, 1.6);
+      game.player.state.yaw = Math.atan2(-(ex - px), -(ez - pz));
+      game.player.state.pitch = -0.4;
+
+      // The bite the cracks are widening: the nearest blocks of the rim are already gone.
+      for (const block of near.slice(0, 7)) world.set(block.x, block.y, block.z, AIR);
+      distress(world, crumble, scene, { x: edge.x, z: edge.z }, 20);
+
+      // Chunks falling off the broken edge, caught in the air a moment after they let go.
+      for (let i = 0; i < 8; i++) {
+        scene.spawnDebris(
+          ex - dx * (0.4 + (i % 3) * 0.7) + dz * ((i % 2) - 0.5),
+          edge.y - 1.4 - i * 0.8,
+          ez - dz * (0.4 + (i % 3) * 0.7) - dx * ((i % 2) - 0.5),
+          BLOCKS[i % 2 === 0 ? LOAM : SLATE].chip,
+          0.85,
+          1.6,
+        );
       }
+      for (let i = 0; i < 12; i++) scene.updateEffects(0.05);
+
+      camera.position.set(ex + dx * 8 - dz * 3.5, edge.y + 7.5, ez + dz * 8 + dx * 3.5);
+      camera.lookAt(ex - dx * 2.5, edge.y - 2.5, ez - dz * 2.5);
     }
     setRun(game, { crystals: 4, placed: 26, broken: 30, score: 30, time: 118, selected: 1 });
-    return 'player';
+    return 'fixed';
   }
 
   if (name === 'end') {

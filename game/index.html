@@ -57,6 +57,11 @@
   button small { font-weight: 400; letter-spacing: 1px; opacity: 0.6; }
   .hint { margin: 14px 0 0; font-size: 11px; color: rgba(245, 233, 214, 0.45); }
 
+  /* On a wide screen the title docks left, leaving the island, sky and spires in view beside it. */
+  #title { justify-content: flex-start; padding-left: clamp(24px, 6vw, 96px); background: radial-gradient(130% 100% at 68% 45%, rgba(20, 18, 34, 0.1), rgba(9, 9, 18, 0.46)); }
+  #title .panel { width: min(480px, 88vw); padding: 34px 36px 30px; }
+  @media (max-width: 900px) { #title { justify-content: center; padding-left: 0; } }
+
   #over .panel { text-align: center; }
   #over h2 { margin: 0 0 8px; font-size: clamp(34px, 6vw, 52px); letter-spacing: 3px; color: #fff; }
   #overReason { margin: 0 0 24px; font-size: 13px; color: var(--muted); }

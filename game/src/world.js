@@ -206,9 +206,16 @@ export function createWorld(seed) {
 
   // ---------------------------------------------------------------- queries
 
+  /** True when a column is off the main island (or outside the world): the rim's other side. */
+  function offIsland(x, z) {
+    if (x < 0 || x >= SIZE || z < 0 || z >= SIZE) return true;
+    return ground[z * SIZE + x] < 0;
+  }
+
   /**
-   * Every solid block near the island's edge that can crack: within eight storeys of its column's
-   * top, with open sky on at least one side. Trees and the detached spires are left out.
+   * Every solid block on the island's outer edge that can crack: within eight storeys of its
+   * column's top, with open sky on at least one side that faces off the island. Holes inland, trees
+   * and the detached spires are left out, so the crumble only ever eats the rim.
    */
   function rimBlocks() {
     const out = [];
@@ -222,10 +229,10 @@ export function createWorld(seed) {
           const id = raw[index(x, y, z)];
           if (id === AIR || !CRUMBLING.has(id)) continue;
           const open =
-            get(x + 1, y, z) === AIR ||
-            get(x - 1, y, z) === AIR ||
-            get(x, y, z + 1) === AIR ||
-            get(x, y, z - 1) === AIR;
+            (offIsland(x + 1, z) && get(x + 1, y, z) === AIR) ||
+            (offIsland(x - 1, z) && get(x - 1, y, z) === AIR) ||
+            (offIsland(x, z + 1) && get(x, y, z + 1) === AIR) ||
+            (offIsland(x, z - 1) && get(x, y, z - 1) === AIR);
           if (open) out.push({ x, y, z });
         }
       }
