@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rimfall — a voxel island coming apart</title>
+<style>
+  :root {
+    --ink: #f5e9d6;
+    --muted: #c8b7a2;
+    --panel: rgba(17, 18, 30, 0.82);
+    --line: rgba(255, 232, 200, 0.16);
+    --glow: #8ff6e2;
+    --warm: #ffc98a;
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #141221; }
+  body { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--ink); }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+  /* ---------------------------------------------------------------- HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; opacity: 0.85; }
+  #crosshair i { position: absolute; background: #fff; box-shadow: 0 0 4px rgba(0, 0, 0, 0.9); }
+  #crosshair i:first-child { left: 8px; top: 0; width: 2px; height: 18px; }
+  #crosshair i:last-child { left: 0; top: 8px; width: 18px; height: 2px; }
+
+  #stats { position: absolute; left: 26px; top: 22px; line-height: 1.35; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65); }
+  .scoreline { display: flex; align-items: baseline; gap: 9px; }
+  #score { font-size: 44px; font-weight: 700; letter-spacing: -1px; color: #fff; }
+  .unit { font-size: 12px; letter-spacing: 3px; text-transform: uppercase; color: var(--warm); }
+  #crystals { margin-top: 2px; font-size: 15px; color: var(--glow); }
+  #tally, #clock { font-size: 12px; letter-spacing: 1px; color: var(--muted); }
+
+  #objectiveWrap { position: absolute; left: 50%; bottom: 106px; transform: translateX(-50%); width: min(680px, 86vw); text-align: center; }
+  #objective { font-size: 13px; line-height: 1.5; letter-spacing: 0.4px; color: #ffe9c9; padding: 8px 16px; border-radius: 999px; background: rgba(16, 16, 28, 0.55); border: 1px solid var(--line); backdrop-filter: blur(4px); }
+
+  #hotbar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; gap: 7px; padding: 8px; border-radius: 12px; background: rgba(14, 15, 26, 0.66); border: 1px solid var(--line); backdrop-filter: blur(6px); }
+  .slot { position: relative; width: 54px; height: 62px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); display: flex; flex-direction: column; align-items: center; padding-top: 5px; box-sizing: border-box; }
+  .slot canvas { width: 36px; height: 36px; image-rendering: pixelated; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5)); }
+  .slot .count { position: absolute; right: 5px; bottom: 3px; font-size: 12px; color: #fff; text-shadow: 0 1px 3px #000; }
+  .slot .key { position: absolute; left: 5px; bottom: 3px; font-size: 10px; color: rgba(255, 255, 255, 0.45); }
+  .slot.on { border-color: var(--glow); background: rgba(143, 246, 226, 0.14); box-shadow: 0 0 16px rgba(143, 246, 226, 0.22); }
+  .slot.empty canvas { opacity: 0.3; }
+
+  /* ---------------------------------------------------------------- screens */
+  .screen { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 90% at 50% 35%, rgba(20, 18, 34, 0.35), rgba(9, 9, 18, 0.82)); }
+  .screen[hidden] { display: none; }
+  .panel { width: min(560px, 88vw); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 40px 44px 34px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); backdrop-filter: blur(10px); }
+  .kicker { margin: 0 0 10px; font-size: 11px; letter-spacing: 4px; text-transform: uppercase; color: var(--warm); }
+  h1 { margin: 0; font-size: clamp(52px, 9vw, 84px); line-height: 0.92; letter-spacing: 8px; color: #fff; text-shadow: 0 0 36px rgba(143, 246, 226, 0.25), 0 4px 0 rgba(0, 0, 0, 0.35); }
+  .tagline { margin: 14px 0 22px; font-size: 15px; color: var(--glow); letter-spacing: 0.4px; }
+  .howto { margin: 0 0 18px; padding: 0; list-style: none; font-size: 13px; line-height: 1.9; color: var(--muted); }
+  .howto b { color: var(--ink); }
+  .brief { margin: 0 0 26px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+  button { font: inherit; font-size: 15px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #10202a; background: var(--glow); border: 0; border-radius: 10px; padding: 14px 30px; cursor: pointer; transition: transform 0.12s ease, box-shadow 0.12s ease; }
+  button:hover { transform: translateY(-1px); box-shadow: 0 8px 26px rgba(143, 246, 226, 0.3); }
+  button small { font-weight: 400; letter-spacing: 1px; opacity: 0.6; }
+  .hint { margin: 14px 0 0; font-size: 11px; color: rgba(245, 233, 214, 0.45); }
+
+  #over .panel { text-align: center; }
+  #over h2 { margin: 0 0 8px; font-size: clamp(34px, 6vw, 52px); letter-spacing: 3px; color: #fff; }
+  #overReason { margin: 0 0 24px; font-size: 13px; color: var(--muted); }
+  .scoreboard { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 26px; }
+  .scoreboard div { background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 12px 4px 9px; }
+  .scoreboard span { display: block; font-size: 22px; color: #fff; }
+  .scoreboard label { display: block; margin-top: 4px; font-size: 9px; letter-spacing: 1.2px; text-transform: uppercase; color: rgba(245, 233, 214, 0.5); }
+
+  #lockhint { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(9, 9, 18, 0.55); cursor: pointer; backdrop-filter: blur(2px); }
+  #lockhint[hidden] { display: none; }
+  .lockpanel { padding: 18px 28px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; letter-spacing: 0.5px; color: var(--ink); }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Rimfall: a floating voxel island whose rim crumbles away"></canvas>
+
+<div id="hud" hidden>
+  <div id="crosshair"><i></i><i></i></div>
+  <div id="stats">
+    <div class="scoreline"><span id="score">0</span><span class="unit">score</span></div>
+    <div id="crystals">◇ 0 / 6 sky-crystals</div>
+    <div id="tally">0 broken · 0 placed</div>
+    <div id="clock">0:00</div>
+  </div>
+  <div id="objectiveWrap"><div id="objective">Bridge outward to the sky-crystal spires — the rim is already falling.</div></div>
+  <div id="hotbar"></div>
+</div>
+
+<div id="title" class="screen">
+  <div class="panel">
+    <p class="kicker">A voxel island, coming apart</p>
+    <h1>RIMFALL</h1>
+    <p class="tagline">Build outward. The rim is falling behind you.</p>
+    <ul class="howto">
+      <li><b>WASD</b> walk · <b>Space</b> jump · <b>Mouse</b> look</li>
+      <li><b>Left click</b> break · <b>Right click</b> place</li>
+      <li><b>1–9 / wheel</b> pick a block · <b>R</b> restart · <b>Esc</b> release mouse</li>
+    </ul>
+    <p class="brief">Blocks at the edge crack, then fall away on a timer. Bridge across the gap and harvest six sky-crystals from the spires before the ground under you goes.</p>
+    <button id="startBtn" type="button">Start</button>
+    <p class="hint">Click Start, then click the world to capture the mouse.</p>
+  </div>
+</div>
+
+<div id="over" class="screen" hidden>
+  <div class="panel">
+    <p class="kicker" id="overKicker">The rim gave way</p>
+    <h2 id="overTitle">You fell</h2>
+    <p id="overReason">The island took the ground from under you.</p>
+    <div class="scoreboard">
+      <div><span id="overScore">0</span><label>score</label></div>
+      <div><span id="overCrystals">0</span><label>crystals</label></div>
+      <div><span id="overPlaced">0</span><label>blocks placed</label></div>
+      <div><span id="overTime">0:00</span><label>survived</label></div>
+    </div>
+    <button id="againBtn" type="button">Build again <small>(R)</small></button>
+  </div>
+</div>
+
+<div id="lockhint" hidden>
+  <div class="lockpanel">Click to capture the mouse and keep building</div>
+</div>
+
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
